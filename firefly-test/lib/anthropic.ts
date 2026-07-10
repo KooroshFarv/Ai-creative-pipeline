@@ -1,5 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk"
 
+
+interface structureBrief {
+    prompt : string
+    aspectRatio: 'landscape' | 'portrait' | 'square'
+    contentClass: 'photo' | 'art'
+
+}
 const anthropic = new Anthropic()
 
 const extract_brief = {
@@ -28,7 +35,7 @@ const extract_brief = {
 } as const
 
 
-export async function structureBrief(text:string) {
+export async function structureBrief(text:string): Promise<structureBrief> {
     const response = await anthropic.messages.create({
         model: 'claude-sonnet-4-6',
         max_tokens: 1024,
@@ -45,7 +52,7 @@ export async function structureBrief(text:string) {
 
     const firstBlock = response.content[0]
     if(firstBlock.type === 'tool_use') {
-        return firstBlock.input
+        return firstBlock.input as structureBrief
     }
     throw new Error('Claude did not return a structured brief')
 }
