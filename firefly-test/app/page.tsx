@@ -1,65 +1,190 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import { useState } from 'react';
+import type { StructuredBrief } from '@/lib/anthropic';
+
+type Stage = 'idle' | 'structuring' | 'structured' | 'imaging' | 'done' | 'error';
+
+export default function Page() {
+  const [brief, setBrief] = useState('');
+  const [stage, setStage] = useState<Stage>('idle');
+  const [structured, setStructured] = useState<StructuredBrief | null>(null);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [breakdownOpen, setBreakdownOpen] = useState(true);
+
+  const busy = stage === 'structuring' || stage === 'imaging';
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!brief.trim() || busy) return;
+
+    setError(null);
+    setImageUrl(null);
+    setStructured(null);
+    setStage('structuring');
+
+    try {
+      const structureRes = await fetch('/api/structure', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brief })
+      });
+      const structureData = await structureRes.json();
+      if (!structureRes.ok) throw new Error(structureData.error ?? 'Structuring failed.');
+
+      setStructured(structureData.structured);
+      setStage('structured');
+      setStage('imaging');
+
+      const imageRes = await fetch('/api/image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(structureData.structured)
+      });
+      const imageData = await imageRes.json();
+      if (!imageRes.ok) throw new Error(imageData.error ?? 'Image generation failed.');
+
+      setImageUrl(imageData.imageUrl);
+      setStage('done');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong.');
+      setStage('error');
+    }
+  }
+
+  const briefDone = stage !== 'idle';
+  const claudeActive = stage === 'structuring';
+  const claudeDone = stage === 'structured' || stage === 'imaging' || stage === 'done';
+  const imageActive = stage === 'imaging';
+  const imageDone = stage === 'done';
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main className="shell">
+      <div className="wordmark">
+        <span className="mark">APERTURE</span>
+        <span className="tag">/ brief → structure → image</span>
+      </div>
+
+      <section className="hero">
+        <p className="eyebrow">Claude + gpt-image-1</p>
+        <h1 className="headline">
+          Describe it loosely.<br />
+          <span className="accent">Watch it get precise.</span>
+        </h1>
+        <p className="subhead">
+          Type a casual description. Claude rewrites it into a complete,
+          validated prompt before anything gets rendered, so you can see
+          exactly what changed and why.
+        </p>
+
+        <form className="console" onSubmit={handleSubmit}>
+          <div className="consoleTopRow">
+            <span className="consoleDot" />
+            <span className="consoleLabel">brief</span>
+          </div>
+          <textarea
+            className="consoleInput"
+            placeholder="a pair of leather boots on a mossy trail, warm light"
+            value={brief}
+            onChange={(e) => setBrief(e.target.value)}
+            disabled={busy}
+          />
+          <div className="consoleBottomRow">
+            <button className="runButton" type="submit" disabled={busy || !brief.trim()}>
+              {busy ? 'Running…' : 'Run pipeline →'}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <div className="pipeline">
+        <PipelineNode label="Brief" state={briefDone ? 'done' : 'idle'} hue="claude" />
+        <Connector filled={briefDone} hue="claude" />
+        <PipelineNode
+          label="Claude"
+          state={claudeActive ? 'active' : claudeDone ? 'done' : 'idle'}
+          hue="claude"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+        <Connector filled={claudeDone} hue="image" />
+        <PipelineNode
+          label="Image"
+          state={imageActive ? 'active' : imageDone ? 'done' : 'idle'}
+          hue="image"
+        />
+      </div>
+
+      {error && <div className="errorBox">{error}</div>}
+
+      {structured && (
+        <div className="breakdown">
+          <button className="breakdownToggle" onClick={() => setBreakdownOpen((v) => !v)} type="button">
+            <span className="label">
+              <span>◆</span> What Claude changed
+            </span>
+            <span className={`chevron ${breakdownOpen ? 'open' : ''}`}>▾</span>
+          </button>
+          {breakdownOpen && (
+            <div className="breakdownBody">
+              <div className="breakdownRow">
+                <span className="rowLabel">You wrote</span>
+                <span className="rowValue original">{brief}</span>
+              </div>
+              <div className="breakdownRow">
+                <span className="rowLabel">Claude wrote</span>
+                <span className="rowValue rewritten">{structured.prompt}</span>
+              </div>
+              <div className="breakdownRow">
+                <span className="rowLabel">Parameters</span>
+                <span className="badgeRow">
+                  <span className="badge">{structured.aspectRatio}</span>
+                  <span className="badge">{structured.contentClass}</span>
+                </span>
+              </div>
+            </div>
+          )}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      )}
+
+      {imageUrl && (
+        <div className="resultImageWrap">
+          <img src={imageUrl} alt={structured?.prompt ?? brief} />
         </div>
-      </main>
+      )}
+
+      <p className="footerNote">
+        stage 1: claude tool calling (extract_brief) — structured, validated output<br />
+        stage 2: openai gpt-image-1 — synchronous render from claude&apos;s structured prompt
+      </p>
+    </main>
+  );
+}
+
+function PipelineNode({
+  label,
+  state,
+  hue
+}: {
+  label: string;
+  state: 'idle' | 'active' | 'done';
+  hue: 'claude' | 'image';
+}) {
+  const style =
+    hue === 'claude'
+      ? ({ '--glow-color': 'rgba(155,135,245,0.18)', '--glow-solid': 'var(--accent-claude)' } as React.CSSProperties)
+      : ({ '--glow-color': 'rgba(79,195,247,0.18)', '--glow-solid': 'var(--accent-image)' } as React.CSSProperties);
+
+  return (
+    <div className="pipelineNode">
+      <span className={`pipelineDot ${state}`} style={style} />
+      <span className={`pipelineLabel ${state !== 'idle' ? 'lit' : ''}`}>{label}</span>
     </div>
   );
+}
+
+function Connector({ filled, hue }: { filled: boolean; hue: 'claude' | 'image' }) {
+  const style = {
+    '--fill-color': hue === 'claude' ? 'var(--accent-claude)' : 'var(--accent-image)'
+  } as React.CSSProperties;
+  return <div className={`pipelineConnector ${filled ? 'filled' : ''}`} style={style} />;
 }
