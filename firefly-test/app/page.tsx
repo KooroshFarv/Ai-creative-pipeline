@@ -85,7 +85,7 @@ export default function Page() {
           </div>
           <textarea
             className="consoleInput"
-            placeholder="a pair of leather boots on a mossy trail, warm light"
+            placeholder="a lighthouse on the moon .."
             value={brief}
             onChange={(e) => setBrief(e.target.value)}
             disabled={busy}
