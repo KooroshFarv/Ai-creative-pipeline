@@ -63,7 +63,7 @@ export default function Page() {
     <main className="shell">
       <div className="wordmark">
         <span className="mark">APERTURE</span>
-        <span className="tag">/ brief → structure → image</span>
+        <span className="tag">/ Brief --→ Structure --→ Image</span>
       </div>
 
       <section className="hero">
@@ -92,7 +92,7 @@ export default function Page() {
           />
           <div className="consoleBottomRow">
             <button className="runButton" type="submit" disabled={busy || !brief.trim()}>
-              {busy ? 'Running…' : 'Run pipeline →'}
+              {busy ? 'Running…' : 'Run pipeline'}
             </button>
           </div>
         </form>
@@ -152,10 +152,6 @@ export default function Page() {
         </div>
       )}
 
-      <p className="footerNote">
-        stage 1: claude tool calling (extract_brief) — structured, validated output<br />
-        stage 2: openai gpt-image-1 — synchronous render from claude&apos;s structured prompt
-      </p>
     </main>
   );
 }
